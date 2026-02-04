@@ -1,8 +1,25 @@
+-- ═══════════════════════════════════════════════
+-- CLEANUP (Reset Database)
+-- ═══════════════════════════════════════════════
+DROP TABLE IF EXISTS 
+    price_history, product_links, products, platforms,
+    user_streaks, user_quotas, user_rewards, user_searches, 
+    watchlists, alert_history, user_reviews, review_prompts,
+    device_quotas, device_users, device_fingerprints, abuse_events,
+    blocked_email_domains, user_sessions, payments, subscription_plans,
+    remote_config, feature_flags, admin_audit_log, admins,
+    url_analytics, scrape_sessions, daily_logs, error_logs, access_logs, ai_healing_log,
+    scrape_queue, refresh_queue, archive_index, users
+CASCADE;
+
 -- Extensions
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- Platforms table (now stores live selectors too)
+-- ═══════════════════════════════════════════════
+-- CORE TABLES
+-- ═══════════════════════════════════════════════
+
 CREATE TABLE platforms (
     id SERIAL PRIMARY KEY,
     name VARCHAR(50) UNIQUE NOT NULL,
@@ -15,27 +32,13 @@ CREATE TABLE platforms (
     selectors JSONB DEFAULT '{}'::jsonb,
     last_healed TIMESTAMP,
     heal_attempts INTEGER DEFAULT 0,
-    heal_status VARCHAR(20) DEFAULT 'healthy', -- healthy, healing, broken
+    heal_status VARCHAR(20) DEFAULT 'healthy',
     trending_urls TEXT[],
     category_urls JSONB DEFAULT '{}'::jsonb,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
 
--- Insert dynamic platforms (will be auto-synced with files)
-INSERT INTO platforms (name, display_name, base_url, short_domain, affiliate_tag, weight, enabled)
-VALUES
-  ('amazon', 'Amazon', 'https://www.amazon.in', 'amzn.in', 'dealhunt-21', 10, true),
-  ('flipkart', 'Flipkart', 'https://www.flipkart.com', 'fkrt.it', 'dealhunt123', 9, true),
-  ('croma', 'Croma', 'https://www.croma.com', null, 'dealhuntcroma', 7, true),
-  ('myntra', 'Myntra', 'https://www.myntra.com', null, 'dealhuntmyntra', 6, true)
-ON CONFLICT (name) DO NOTHING;
-
--- Add this line to your existing products table (if not there)
-ALTER TABLE products ADD COLUMN IF NOT EXISTS fingerprint VARCHAR(255) UNIQUE;
-CREATE INDEX IF NOT EXISTS idx_products_fingerprint ON products(fingerprint);
-
--- Products
 CREATE TABLE products (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     fingerprint VARCHAR(255) UNIQUE NOT NULL,
@@ -54,7 +57,6 @@ CREATE TABLE products (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Product Links (prices per platform)
 CREATE TABLE product_links (
     id SERIAL PRIMARY KEY,
     product_id UUID REFERENCES products(id) ON DELETE CASCADE,
@@ -73,7 +75,6 @@ CREATE TABLE product_links (
     UNIQUE(platform_id, external_id)
 );
 
--- Price History
 CREATE TABLE price_history (
     id SERIAL PRIMARY KEY,
     link_id INTEGER REFERENCES product_links(id) ON DELETE CASCADE,
@@ -85,7 +86,6 @@ CREATE TABLE price_history (
 -- USER TABLES
 -- ═══════════════════════════════════════════════
 
--- Users
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     firebase_uid VARCHAR(128) UNIQUE,
@@ -104,7 +104,6 @@ CREATE TABLE users (
     last_login TIMESTAMP DEFAULT NOW()
 );
 
--- User Streaks
 CREATE TABLE user_streaks (
     id SERIAL PRIMARY KEY,
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
@@ -116,7 +115,6 @@ CREATE TABLE user_streaks (
     UNIQUE(user_id)
 );
 
--- User Quotas (daily reset)
 CREATE TABLE user_quotas (
     id SERIAL PRIMARY KEY,
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
@@ -129,7 +127,6 @@ CREATE TABLE user_quotas (
     UNIQUE(user_id, date)
 );
 
--- User Rewards
 CREATE TABLE user_rewards (
     id SERIAL PRIMARY KEY,
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
@@ -139,7 +136,6 @@ CREATE TABLE user_rewards (
     claimed BOOLEAN DEFAULT FALSE
 );
 
--- User Searches (for history & personalization)
 CREATE TABLE user_searches (
     id SERIAL PRIMARY KEY,
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
@@ -153,7 +149,6 @@ CREATE TABLE user_searches (
 -- WISHLIST & ALERTS
 -- ═══════════════════════════════════════════════
 
--- Watchlists
 CREATE TABLE watchlists (
     id SERIAL PRIMARY KEY,
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
@@ -166,7 +161,6 @@ CREATE TABLE watchlists (
     UNIQUE(user_id, product_id)
 );
 
--- Alert History
 CREATE TABLE alert_history (
     id SERIAL PRIMARY KEY,
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
@@ -178,7 +172,6 @@ CREATE TABLE alert_history (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- User Reviews (non-intrusive feedback)
 CREATE TABLE user_reviews (
     id SERIAL PRIMARY KEY,
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
@@ -192,7 +185,6 @@ CREATE TABLE user_reviews (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Review Prompts (track to avoid spam)
 CREATE TABLE review_prompts (
     id SERIAL PRIMARY KEY,
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
@@ -206,7 +198,6 @@ CREATE TABLE review_prompts (
 -- SECURITY & ANTI-ABUSE
 -- ═══════════════════════════════════════════════
 
--- Device Fingerprints
 CREATE TABLE device_fingerprints (
     id SERIAL PRIMARY KEY,
     fingerprint_hash VARCHAR(64) UNIQUE,
@@ -221,7 +212,6 @@ CREATE TABLE device_fingerprints (
     abuse_score INTEGER DEFAULT 0
 );
 
--- Device Quotas (anonymous users)
 CREATE TABLE device_quotas (
     id SERIAL PRIMARY KEY,
     fingerprint_id INTEGER REFERENCES device_fingerprints(id) ON DELETE CASCADE,
@@ -231,7 +221,6 @@ CREATE TABLE device_quotas (
     UNIQUE(fingerprint_id, date)
 );
 
--- Device-User Links
 CREATE TABLE device_users (
     id SERIAL PRIMARY KEY,
     fingerprint_id INTEGER REFERENCES device_fingerprints(id) ON DELETE CASCADE,
@@ -241,7 +230,6 @@ CREATE TABLE device_users (
     UNIQUE(fingerprint_id, user_id)
 );
 
--- Abuse Events
 CREATE TABLE abuse_events (
     id SERIAL PRIMARY KEY,
     event_type VARCHAR(50) NOT NULL,
@@ -266,14 +254,12 @@ CREATE TABLE abuse_events (
     notes TEXT
 );
 
--- Blocked Email Domains
 CREATE TABLE blocked_email_domains (
     id SERIAL PRIMARY KEY,
     domain VARCHAR(255) UNIQUE NOT NULL,
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- User Sessions
 CREATE TABLE user_sessions (
     id SERIAL PRIMARY KEY,
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
@@ -289,7 +275,6 @@ CREATE TABLE user_sessions (
 -- PAYMENTS & SUBSCRIPTIONS
 -- ═══════════════════════════════════════════════
 
--- Subscription Plans
 CREATE TABLE subscription_plans (
     id SERIAL PRIMARY KEY,
     name VARCHAR(50) UNIQUE NOT NULL,
@@ -303,7 +288,6 @@ CREATE TABLE subscription_plans (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Payments
 CREATE TABLE payments (
     id SERIAL PRIMARY KEY,
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
@@ -321,7 +305,6 @@ CREATE TABLE payments (
 -- ADMIN & CONFIG
 -- ═══════════════════════════════════════════════
 
--- Admins
 CREATE TABLE admins (
     id SERIAL PRIMARY KEY,
     email VARCHAR(255) UNIQUE NOT NULL,
@@ -333,7 +316,6 @@ CREATE TABLE admins (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Remote Config (adjustable from admin)
 CREATE TABLE remote_config (
     id SERIAL PRIMARY KEY,
     key VARCHAR(100) UNIQUE NOT NULL,
@@ -343,7 +325,6 @@ CREATE TABLE remote_config (
     updated_at TIMESTAMP DEFAULT NOW()
 );
 
--- Feature Flags
 CREATE TABLE feature_flags (
     id SERIAL PRIMARY KEY,
     flag_name VARCHAR(100) UNIQUE NOT NULL,
@@ -354,7 +335,6 @@ CREATE TABLE feature_flags (
     updated_at TIMESTAMP DEFAULT NOW()
 );
 
--- Admin Audit Log
 CREATE TABLE admin_audit_log (
     id SERIAL PRIMARY KEY,
     admin_id INTEGER REFERENCES admins(id),
@@ -368,10 +348,9 @@ CREATE TABLE admin_audit_log (
 );
 
 -- ═══════════════════════════════════════════════
--- ANALYTICS
+-- ANALYTICS & LOGGING
 -- ═══════════════════════════════════════════════
 
--- URL Analytics
 CREATE TABLE url_analytics (
     id SERIAL PRIMARY KEY,
     original_url TEXT NOT NULL,
@@ -390,11 +369,6 @@ CREATE TABLE url_analytics (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- ═══════════════════════════════════════════════
--- LOGGING
--- ═══════════════════════════════════════════════
-
--- Daily Logs
 CREATE TABLE daily_logs (
     id SERIAL PRIMARY KEY,
     run_date DATE UNIQUE NOT NULL,
@@ -412,7 +386,6 @@ CREATE TABLE daily_logs (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Scrape Sessions
 CREATE TABLE scrape_sessions (
     id SERIAL PRIMARY KEY,
     daily_log_id INTEGER REFERENCES daily_logs(id) ON DELETE CASCADE,
@@ -428,7 +401,6 @@ CREATE TABLE scrape_sessions (
     healed_selectors JSONB DEFAULT '[]'::jsonb
 );
 
--- Error Logs
 CREATE TABLE error_logs (
     id SERIAL PRIMARY KEY,
     level VARCHAR(20) DEFAULT 'error',
@@ -442,7 +414,6 @@ CREATE TABLE error_logs (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Access Logs
 CREATE TABLE access_logs (
     id SERIAL PRIMARY KEY,
     method VARCHAR(10),
@@ -456,7 +427,6 @@ CREATE TABLE access_logs (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- AI Healing Log
 CREATE TABLE ai_healing_log (
     id SERIAL PRIMARY KEY,
     platform VARCHAR(50),
@@ -468,10 +438,9 @@ CREATE TABLE ai_healing_log (
 );
 
 -- ═══════════════════════════════════════════════
--- QUEUE & AUTOMATION
+-- QUEUE & ARCHIVE
 -- ═══════════════════════════════════════════════
 
--- Scrape Queue
 CREATE TABLE scrape_queue (
     id SERIAL PRIMARY KEY,
     url TEXT NOT NULL,
@@ -487,7 +456,6 @@ CREATE TABLE scrape_queue (
     next_retry_at TIMESTAMP
 );
 
--- Refresh Queue (stale products)
 CREATE TABLE refresh_queue (
     id SERIAL PRIMARY KEY,
     product_id UUID REFERENCES products(id) ON DELETE CASCADE,
@@ -499,7 +467,6 @@ CREATE TABLE refresh_queue (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Archive Index
 CREATE TABLE archive_index (
     id SERIAL PRIMARY KEY,
     product_id UUID,
@@ -521,63 +488,38 @@ CREATE INDEX idx_products_fingerprint ON products(fingerprint);
 CREATE INDEX idx_products_category ON products(category);
 CREATE INDEX idx_products_views ON products(views_count DESC);
 CREATE INDEX idx_products_updated ON products(last_updated DESC);
-CREATE INDEX idx_products_archived ON products(is_archived, last_updated);
 CREATE INDEX idx_links_product ON product_links(product_id);
 CREATE INDEX idx_links_platform ON product_links(platform_id);
 CREATE INDEX idx_links_scraped ON product_links(last_scraped DESC);
 CREATE INDEX idx_price_history_link ON price_history(link_id, recorded_at DESC);
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_firebase ON users(firebase_uid);
-CREATE INDEX idx_users_abuse ON users(abuse_score DESC);
-CREATE INDEX idx_streaks_user ON user_streaks(user_id);
-CREATE INDEX idx_quotas_user_date ON user_quotas(user_id, date);
-CREATE INDEX idx_searches_user ON user_searches(user_id, created_at DESC);
-CREATE INDEX idx_watchlist_user ON watchlists(user_id);
-CREATE INDEX idx_watchlist_product ON watchlists(product_id);
-CREATE INDEX idx_alerts_user ON alert_history(user_id, created_at DESC);
-CREATE INDEX idx_device_hash ON device_fingerprints(fingerprint_hash);
-CREATE INDEX idx_device_quotas ON device_quotas(fingerprint_id, date);
-CREATE INDEX idx_abuse_type ON abuse_events(event_type, created_at DESC);
-CREATE INDEX idx_abuse_user ON abuse_events(user_id, created_at DESC);
-CREATE INDEX idx_abuse_severity ON abuse_events(severity DESC, created_at DESC);
-CREATE INDEX idx_url_analytics_platform ON url_analytics(platform, created_at DESC);
-CREATE INDEX idx_scrape_queue_status ON scrape_queue(status, priority DESC);
-CREATE INDEX idx_refresh_queue_status ON refresh_queue(status, priority DESC);
-CREATE INDEX idx_access_logs_date ON access_logs(created_at DESC);
-CREATE INDEX idx_error_logs_date ON error_logs(created_at DESC);
 
 -- ═══════════════════════════════════════════════
--- SEED DATA
+-- SEED DATA (FIXED)
 -- ═══════════════════════════════════════════════
 
-INSERT INTO platforms (name, base_url, affiliate_tag, is_active) VALUES 
-    ('amazon', 'https://www.amazon.in', 'dealhunt-21', true),
-    ('flipkart', 'https://www.flipkart.com', 'affiliate123', true),
-    ('croma', 'https://www.croma.com', 'croma_aff', true),
-    ('myntra', 'https://www.myntra.com', 'myntra_aff', true)
-ON CONFLICT (name) DO UPDATE SET affiliate_tag = EXCLUDED.affiliate_tag;
+INSERT INTO platforms (name, display_name, base_url, short_domain, affiliate_tag, weight, enabled)
+VALUES
+  ('amazon', 'Amazon', 'https://www.amazon.in', 'amzn.in', 'dealhunt-21', 10, true),
+  ('flipkart', 'Flipkart', 'https://www.flipkart.com', 'fkrt.it', 'dealhunt123', 9, true),
+  ('croma', 'Croma', 'https://www.croma.com', null, 'dealhuntcroma', 7, true),
+  ('myntra', 'Myntra', 'https://www.myntra.com', null, 'dealhuntmyntra', 6, true)
+ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO subscription_plans (name, display_name, price_inr, duration_days, daily_searches, wishlist_limit, features) VALUES
     ('free', 'Free', 0, 0, 10, 5, '{"ads": true, "price_history_days": 7}'::jsonb),
     ('pro', 'Pro', 29, 30, 50, 25, '{"ads": false, "price_history_days": 30}'::jsonb),
     ('premium', 'Premium', 79, 30, -1, -1, '{"ads": false, "price_history_days": 90, "predictions": true}'::jsonb)
-ON CONFLICT (name) DO UPDATE SET price_inr = EXCLUDED.price_inr;
+ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO blocked_email_domains (domain) VALUES
-    ('tempmail.com'), ('throwaway.com'), ('guerrillamail.com'),
-    ('10minutemail.com'), ('mailinator.com'), ('yopmail.com')
+    ('tempmail.com'), ('throwaway.com'), ('guerrillamail.com')
 ON CONFLICT (domain) DO NOTHING;
 
 INSERT INTO remote_config (key, value, description) VALUES
-    ('pricing.free.searches', '10', 'Free tier daily searches'),
-    ('pricing.free.wishlist', '5', 'Free tier wishlist limit'),
-    ('pricing.pro.price_inr', '29', 'Pro plan price'),
-    ('pricing.premium.price_inr', '79', 'Premium plan price'),
-    ('trial.duration_days', '30', 'Free trial duration'),
-    ('limits.anonymous_searches', '3', 'Searches before login required'),
-    ('limits.ad_bonus_searches', '3', 'Bonus searches for watching ad'),
-    ('streak.daily_bonus', '2', 'Daily streak bonus searches'),
-    ('streak.weekly_bonus', '10', 'Weekly streak bonus'),
+    ('pricing.free.searches', '"10"', 'Free tier daily searches'),
+    ('pricing.free.wishlist', '"5"', 'Free tier wishlist limit'),
     ('maintenance.enabled', 'false', 'Maintenance mode'),
-    ('maintenance.message', '', 'Maintenance message')
+    ('maintenance.message', '"We are upgrading DealHunt!"', 'Maintenance message')
 ON CONFLICT (key) DO NOTHING;

@@ -1,0 +1,20 @@
+{
+    "keep": {
+        "days": true,
+        "amount": 10
+    },
+    "auditLog": "logs\\.cdd215cb87694f6d01b6d4c28a5a68a817e4b678-audit.json",
+    "files": [
+        {
+            "date": 1770139557820,
+            "name": "logs\\dealhunt-2026-02-03.log",
+            "hash": "66d126792ffad7f4888598ac007509de6be30c9a10a69e3040bdb516e41af0a0"
+        },
+        {
+            "date": 1770143401940,
+            "name": "logs\\dealhunt-2026-02-04.log",
+            "hash": "98167de33f90ef743e031cc687d8ca8f0a5ca04af19e715f55aadd26ea65d86a"
+        }
+    ],
+    "hashType": "sha256"
+}
