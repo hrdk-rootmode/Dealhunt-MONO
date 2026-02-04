@@ -14,6 +14,13 @@ module.exports = {
     short: [/fkrt\.it\/([a-zA-Z0-9_]+)/, 'https://fkrt.it/{id}']
   },
 
+    categories: {
+    mobiles: 'https://www.flipkart.com/search?q=mobiles&sort=popularity',
+    laptops: 'https://www.flipkart.com/search?q=laptops&sort=popularity',
+    audio: 'https://www.flipkart.com/search?q=headphones&sort=popularity',
+    wearables: 'https://www.flipkart.com/search?q=smartwatches&sort=popularity'
+  },
+
   list: {
     // ✅ Updated selectors based on actual Flipkart HTML (Feb 2026)
     // Main container: Each product is wrapped in an <a> tag
